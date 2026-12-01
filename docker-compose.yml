@@ -1,0 +1,44 @@
+services:
+  # 1. Base de datos semántica GraphDB
+  graphdb:
+    image: ontotext/graphdb:10.7.0
+    container_name: adappta-graphdb
+    ports:
+      - "7200:7200"
+    volumes:
+      - graphdb_data:/opt/graphdb/home
+      - ./ontology:/import/ontology  
+    restart: unless-stopped
+
+  # 2. Backend Proxy RBAC (TypeScript / Express)
+  backend:
+    build: ./backend
+    container_name: adappta-backend
+    ports:
+      - "3000:3000"
+    environment:
+      - GRAPHDB_URL=http://graphdb:7200/repositories/adappta
+      - JWT_SECRET=clave_secreta_adappta_tfg_2026
+    volumes:
+      - ./backend:/app
+      - /app/node_modules 
+    depends_on:
+      - graphdb
+    command: npx tsx watch src/index.ts
+
+  # 3. Pipeline ETL (Python)
+  etl:
+    build: ./etl
+    container_name: adappta-etl
+    working_dir: /workspace/etl
+    volumes:
+      - ./etl:/workspace/etl
+      - ./data:/workspace/data
+      - ./mappings:/workspace/mappings
+      - ./ontology:/workspace/ontology
+    depends_on:
+      - graphdb
+    profiles: ["etl"]
+
+volumes:
+  graphdb_data:
